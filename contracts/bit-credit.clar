@@ -292,3 +292,47 @@
     (ok true)
   )
 )
+
+;; READ-ONLY QUERY FUNCTIONS
+
+;; Get User Credit Profile
+;; Retrieves complete credit history and current score
+(define-read-only (get-user-score (user principal))
+  (map-get? UserScores { user: user })
+)
+
+;; Get Loan Details
+;; Retrieves complete loan information
+(define-read-only (get-loan (loan-id uint))
+  (map-get? Loans { loan-id: loan-id })
+)
+
+;; Get User Active Loans
+;; Retrieves list of user's active loan IDs
+(define-read-only (get-user-active-loans (user principal))
+  (map-get? UserLoans { user: user })
+)
+
+;; ADMINISTRATIVE FUNCTIONS
+
+;; Mark Loan as Defaulted
+;; Administrative function to handle loan defaults
+;; Can only be executed by contract owner for overdue loans
+(define-public (mark-loan-defaulted (loan-id uint))
+  (let ((loan (unwrap! (map-get? Loans { loan-id: loan-id }) ERR-LOAN-NOT-FOUND)))
+    (asserts! (is-eq tx-sender CONTRACT-OWNER) ERR-UNAUTHORIZED)
+    (asserts! (>= stacks-block-height (get due-height loan)) ERR-NOT-DUE)
+    (asserts! (get is-active loan) ERR-LOAN-NOT-FOUND)
+    (asserts! (<= loan-id (var-get next-loan-id)) ERR-INVALID-LOAN-ID)
+    ;; Update Loan Status to Defaulted
+    (map-set Loans { loan-id: loan-id }
+      (merge loan {
+        is-defaulted: true,
+        is-active: false,
+      })
+    )
+    ;; Penalize Credit Score
+    (try! (update-credit-score (get borrower loan) false loan))
+    (ok true)
+  )
+)
